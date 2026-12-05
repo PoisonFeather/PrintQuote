@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import radar
 from .db import connect
 from .pricing import Product, compute
 
@@ -169,6 +170,23 @@ def quote_document(quote_id: int):
 {f"<p class='muted'>{row['notes']}</p>" if row['notes'] else ""}
 <p class="muted" style="margin-top:28px">Ofertă valabilă 15 zile. Prețuri fără TVA.</p>
 </body></html>"""
+
+
+@app.post("/api/radar/sync")
+def radar_sync(days: int = 30):
+    try:
+        return radar.sync(days=days)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"SEAP unavailable: {e}") from e
+
+
+@app.get("/api/radar")
+def radar_search(cpv: str = "", q: str = "", min_value: float = 0.0,
+                 deadline_days: int = 0, limit: int = 200):
+    prefixes = [c.strip() for c in cpv.split(",") if c.strip()]
+    rows = radar.search(cpv=prefixes or None, q=q.strip(), min_value=min_value,
+                        deadline_days=deadline_days or None, limit=limit)
+    return {"count": len(rows), "items": rows}
 
 
 app.mount("/", StaticFiles(directory=str(ROOT / "frontend"), html=True), name="static")

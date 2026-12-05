@@ -121,6 +121,19 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .qrow a { color: var(--accent); text-decoration: none; text-align: right; }
 .empty { color: var(--muted); font-size: 14px; }
 
+.tabs { margin-left: auto; display: flex; gap: 6px; }
+.tab { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: 7px 14px; border-radius: 999px; font-size: 13px; }
+.tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.rhead { font-size: 13px; color: var(--muted); margin: 6px 0 8px; }
+.rtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rtable th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; }
+.rtable td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rtitle { max-width: 430px; }
+.rauth { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.rval, .rdate, .rno { white-space: nowrap; font-variant-numeric: tabular-nums; }
+button.mini { padding: 4px 10px; font-size: 12px; background: #fff; border-color: var(--line); }
+
 @media (max-width: 640px) {
   .qrow { grid-template-columns: 40px 1fr 110px; }
   .qrow a { display: none; }

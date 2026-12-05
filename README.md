@@ -54,12 +54,27 @@ python3 -m venv .venv && .venv/bin/pip install fastapi "uvicorn[standard]" pydan
 .venv/bin/python -m pytest -q
 ```
 
+## Radar licitații
+
+Butonul „Sincronizează SEAP" descarcă anunțurile de participare publicate în ultimele 30 de
+zile (endpoint public `POST /api-pub/NoticeCommon/GetCNoticeList/`, fără login) și le ține în
+SQLite. Căutarea filtrează local pe prefix CPV, cuvânt cheie, valoare minimă și termenul de
+depunere — serverul SEAP ignoră filtrul de CPV și plafonează rezultatele la 3.000, deci
+paginarea și filtrarea se fac la noi.
+
+Fiecare rezultat are butonul **ofertă**, care deschide calculatorul cu clientul și obiectul
+licitației precompletate.
+
+Limite cunoscute: anunțurile de participare nu conțin județul (ar cere un request per anunț),
+iar achizițiile directe sunt într-un catalog separat, încă neintegrat.
+
 ## API
 
 - `GET /api/products` · `PUT /api/products/{id}` — catalog și prețuri
 - `POST /api/quote/preview` — calculează fără să salveze
 - `POST /api/quotes` · `GET /api/quotes` — salvează și listează
 - `GET /quote/{id}` — document printabil
+- `POST /api/radar/sync?days=30` · `GET /api/radar?cpv=18,22&q=&min_value=&deadline_days=`
 
 ## Ce urmează
 

@@ -3,12 +3,10 @@ let PRODUCTS = [];
 let lastQuoteId = null;
 
 const money = (n) => n.toLocaleString("ro-RO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (!res.ok) {
     const t = await res.text();
     throw new Error(t.replace(/^\{"detail":"?|"?\}$/g, "") || res.statusText);
@@ -16,9 +14,17 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
-function currentProduct() {
-  return PRODUCTS.find((p) => p.id === $("product").value);
-}
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
+    $("tab-quote").hidden = btn.dataset.tab !== "quote";
+    $("tab-radar").hidden = btn.dataset.tab !== "radar";
+  });
+});
+
+/* ---------- quote ---------- */
+const currentProduct = () => PRODUCTS.find((p) => p.id === $("product").value);
 
 function formBody() {
   const p = currentProduct();
@@ -67,15 +73,15 @@ async function refreshPreview() {
   try {
     renderResult(await api("/api/quote/preview", { method: "POST", body: JSON.stringify(body) }));
   } catch (e) {
-    $("result").innerHTML = `<div class="error">${e.message}</div>`;
+    $("result").innerHTML = `<div class="error">${esc(e.message)}</div>`;
   }
 }
 
 function renderProducts() {
-  $("product").innerHTML = PRODUCTS.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+  $("product").innerHTML = PRODUCTS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
   $("products").innerHTML = PRODUCTS.map((p) => `
     <div class="product">
-      <div class="pname">${p.name} <span class="tag">${p.unit}</span></div>
+      <div class="pname">${esc(p.name)} <span class="tag">${p.unit}</span></div>
       <label>Material<input data-id="${p.id}" data-field="material" type="number" step="0.01" value="${p.material}"></label>
       <label>Cerneală/culoare<input data-id="${p.id}" data-field="ink_per_color" type="number" step="0.01" value="${p.ink_per_color}"></label>
       <label>Pregătire/culoare<input data-id="${p.id}" data-field="setup_per_color" type="number" step="0.01" value="${p.setup_per_color}"></label>
@@ -85,8 +91,7 @@ function renderProducts() {
     </div>`).join("");
   document.querySelectorAll("#products input").forEach((inp) => {
     inp.addEventListener("change", async () => {
-      const id = inp.dataset.id;
-      await api(`/api/products/${id}`, {
+      await api(`/api/products/${inp.dataset.id}`, {
         method: "PUT",
         body: JSON.stringify({ [inp.dataset.field]: parseFloat(inp.value) }),
       });
@@ -102,7 +107,7 @@ async function refreshQuotes() {
   $("quotes").innerHTML = rows.length
     ? rows.map((q) => `<div class="qrow">
         <span class="qid">#${q.id}</span>
-        <span class="qclient">${q.client || "—"}</span>
+        <span class="qclient">${esc(q.client) || "—"}</span>
         <span class="qprice">${money(q.price)} RON</span>
         <a href="/quote/${q.id}" target="_blank">deschide</a>
       </div>`).join("")
@@ -126,6 +131,73 @@ $("save").addEventListener("click", async () => {
 
 $("print").addEventListener("click", () => {
   if (lastQuoteId) window.open(`/quote/${lastQuoteId}`, "_blank");
+});
+
+/* ---------- radar ---------- */
+function productForCpv(prefix) {
+  const map = { "18": "tricou", "19": "tricou", "22": "flyer_a5", "39": "rollup", "30": "rollup" };
+  return map[prefix] || "tricou";
+}
+
+function renderTenders(data) {
+  if (!data.items.length) {
+    $("rResults").innerHTML = '<div class="empty">Nicio potrivire. Schimbă filtrele sau sincronizează din nou.</div>';
+    return;
+  }
+  $("rResults").innerHTML = `
+    <div class="rhead">${data.count} rezultate (afișate după valoare)</div>
+    <table class="rtable">
+      <thead><tr><th>Anunț</th><th>Obiect</th><th>CPV</th><th>Valoare</th><th>Termen</th><th></th></tr></thead>
+      <tbody>${data.items.map((t) => `
+        <tr>
+          <td class="rno">${esc(t.notice_no)}</td>
+          <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div></td>
+          <td class="rcpv">${esc((t.cpv || "").slice(0, 8))}</td>
+          <td class="rval">${t.value ? money(t.value) : "—"}</td>
+          <td class="rdate">${esc(t.deadline || "—")}</td>
+          <td><button class="mini" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}">ofertă</button></td>
+        </tr>`).join("")}
+      </tbody>
+    </table>`;
+  $("rResults").querySelectorAll("button.mini").forEach((b) => {
+    b.addEventListener("click", () => {
+      $("product").value = productForCpv(b.dataset.cpv);
+      toggleArea();
+      $("client").value = b.dataset.auth.replace(/^\d+\s*-\s*/, "");
+      $("notes").value = b.dataset.title;
+      document.querySelector('.tab[data-tab="quote"]').click();
+      refreshPreview();
+    });
+  });
+}
+
+async function radarSearch() {
+  const params = new URLSearchParams({
+    cpv: $("rCpv").value.trim(),
+    q: $("rQ").value.trim(),
+    min_value: $("rMin").value || "0",
+    deadline_days: $("rDeadline").value || "0",
+  });
+  $("rStatus").textContent = "caut…";
+  try {
+    const data = await api(`/api/radar?${params}`);
+    renderTenders(data);
+    $("rStatus").textContent = `${data.count} potriviri`;
+  } catch (e) {
+    $("rStatus").textContent = e.message;
+  }
+}
+
+$("rSearch").addEventListener("click", radarSearch);
+$("rSync").addEventListener("click", async () => {
+  $("rStatus").textContent = "sincronizez SEAP…";
+  try {
+    const r = await api("/api/radar/sync", { method: "POST" });
+    $("rStatus").textContent = `${r.fetched} anunțuri citite · ${r.stored} în bază`;
+    await radarSearch();
+  } catch (e) {
+    $("rStatus").textContent = e.message;
+  }
 });
 
 (async function init() {

@@ -3,67 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PrintQuote — calculator de oferte</title>
+<title>PrintQuote — ofertare și radar de licitații</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
   <div class="brand">PrintQuote<span>.</span></div>
-  <div class="sub">calculator de oferte · print &amp; serigrafie</div>
+  <div class="sub">ofertare · radar licitații</div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="quote">Ofertare</button>
+    <button class="tab" data-tab="radar">Radar</button>
+  </nav>
 </header>
 
 <main>
-  <section class="card">
-    <h2>Ofertă nouă</h2>
-    <div class="grid">
-      <label>Produs
-        <select id="product"></select>
+  <div id="tab-quote">
+    <section class="card">
+      <h2>Ofertă nouă</h2>
+      <div class="grid">
+        <label>Produs<select id="product"></select></label>
+        <label>Cantitate <span class="hint" id="qtyHint"></span>
+          <input id="qty" type="number" min="0" step="any" value="100">
+        </label>
+        <label>Culori<input id="colors" type="number" min="0" max="6" value="2"></label>
+        <label class="area">Lățime (m)<input id="width" type="number" min="0" step="0.01" value="3"></label>
+        <label class="area">Înălțime (m)<input id="height" type="number" min="0" step="0.01" value="1"></label>
+        <label>Urgență %<input id="rush" type="number" min="0" step="1" value="0"></label>
+        <label>Transport (RON)<input id="shipping" type="number" min="0" step="1" value="0"></label>
+        <label>Client<input id="client" type="text" placeholder="ex. Primăria Alba Iulia"></label>
+      </div>
+      <label class="full">Observații
+        <textarea id="notes" rows="2" placeholder="ex. livrare până vineri, 2 modele"></textarea>
       </label>
-      <label>Cantitate <span class="hint" id="qtyHint"></span>
-        <input id="qty" type="number" min="0" step="any" value="100">
-      </label>
-      <label>Culori
-        <input id="colors" type="number" min="0" max="6" value="2">
-      </label>
-      <label class="area">Lățime (m)
-        <input id="width" type="number" min="0" step="0.01" value="3">
-      </label>
-      <label class="area">Înălțime (m)
-        <input id="height" type="number" min="0" step="0.01" value="1">
-      </label>
-      <label>Urgență %
-        <input id="rush" type="number" min="0" step="1" value="0">
-      </label>
-      <label>Transport (RON)
-        <input id="shipping" type="number" min="0" step="1" value="0">
-      </label>
-      <label>Client
-        <input id="client" type="text" placeholder="ex. Primăria Alba Iulia">
-      </label>
-    </div>
-    <label class="full">Observații
-      <textarea id="notes" rows="2" placeholder="ex. livrare până vineri, 2 modele"></textarea>
-    </label>
+      <div class="result" id="result"><div class="empty">Completează cantitatea pentru preț.</div></div>
+      <div class="actions">
+        <button id="save" class="primary">Salvează oferta</button>
+        <button id="print" class="ghost" disabled>Deschide oferta</button>
+      </div>
+    </section>
 
-    <div class="result" id="result">
-      <div class="empty">Completează cantitatea pentru preț.</div>
-    </div>
+    <section class="card">
+      <h2>Prețuri de cost <span class="hint">(modifică aici când ai lista reală)</span></h2>
+      <div id="products" class="products"></div>
+    </section>
 
-    <div class="actions">
-      <button id="save" class="primary">Salvează oferta</button>
-      <button id="print" class="ghost" disabled>Deschide oferta</button>
-    </div>
-  </section>
+    <section class="card">
+      <h2>Oferte salvate</h2>
+      <div id="quotes" class="quotes"><div class="empty">Nicio ofertă încă.</div></div>
+    </section>
+  </div>
 
-  <section class="card">
-    <h2>Prețuri de cost <span class="hint">(modifică aici când ai lista reală)</span></h2>
-    <div id="products" class="products"></div>
-  </section>
-
-  <section class="card">
-    <h2>Oferte salvate</h2>
-    <div id="quotes" class="quotes"><div class="empty">Nicio ofertă încă.</div></div>
-  </section>
+  <div id="tab-radar" hidden>
+    <section class="card">
+      <h2>Radar licitații SEAP</h2>
+      <div class="grid">
+        <label>Coduri CPV <span class="hint">(18, 22, 45…)</span>
+          <input id="rCpv" type="text" placeholder="18,22">
+        </label>
+        <label>Cuvânt cheie<input id="rQ" type="text" placeholder="tricou, banner, tipar"></label>
+        <label>Valoare minimă (RON)<input id="rMin" type="number" min="0" step="1000" value="0"></label>
+        <label>Termen în (zile)<input id="rDeadline" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <div class="actions">
+        <button id="rSearch" class="primary">Caută</button>
+        <button id="rSync" class="ghost">Sincronizează SEAP (30 zile)</button>
+        <span class="hint" id="rStatus"></span>
+      </div>
+      <div id="rResults" class="radar"><div class="empty">Apasă „Sincronizează" prima dată, apoi caută.</div></div>
+    </section>
+  </div>
 </main>
 <script src="/app.js"></script>
 </body>

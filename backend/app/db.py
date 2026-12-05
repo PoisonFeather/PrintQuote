@@ -23,6 +23,18 @@ CREATE TABLE IF NOT EXISTS products (
   tiers TEXT NOT NULL,
   sort INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS tenders (
+  id INTEGER PRIMARY KEY,
+  notice_no TEXT,
+  title TEXT NOT NULL,
+  cpv TEXT,
+  cpv_prefix TEXT,
+  value REAL NOT NULL DEFAULT 0,
+  authority TEXT,
+  published TEXT,
+  deadline TEXT,
+  fetched_at TEXT
+);
 CREATE TABLE IF NOT EXISTS quotes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at TEXT NOT NULL,
