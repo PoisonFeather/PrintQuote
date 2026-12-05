@@ -209,8 +209,15 @@ def search(cpv: list[str] | None = None, q: str = "", min_value: float = 0.0,
         if item["source"] == "cn":
             item["url"] = (f"{BASE}/pub/notices/c-notice/v2/view/{uid}"
                            f"?noticeNo={item['notice_no']}")
+        elif item["source"] == "da":
+            item["url"] = f"{BASE}/pub/direct-acquisition/view/{uid}"
         else:
-            # DA/ADV detail pages are not publicly routable; the portal is the honest fallback.
+            # ADV detail route is not public yet; the portal is the honest fallback.
             item["url"] = BASE + "/pub"
         out.append(item)
     return out
+
+
+if __name__ == "__main__":  # python -m app.radar 30
+    import sys
+    print(sync_all(int(sys.argv[1]) if len(sys.argv) > 1 else 30))
