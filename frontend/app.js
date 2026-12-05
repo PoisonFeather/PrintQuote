@@ -185,7 +185,7 @@ function renderTenders(data) {
           <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div></td>
           <td class="rcpv">${esc((t.cpv || "").slice(0, 8))}</td>
           <td class="rval">${t.value ? money(t.value) : "—"}</td>
-          <td class="rdate">${esc(t.deadline || "—")}</td>
+          <td class="rdate">${esc(t.deadline || "—")}${t.deadline && t.deadline < new Date().toISOString().slice(0,10) ? ' <span class="exp">expirat</span>' : ""}</td>
           <td><button class="mini" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}">ofertă</button></td>
         </tr>`).join("")}
       </tbody>

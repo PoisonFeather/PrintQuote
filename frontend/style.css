@@ -134,6 +134,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .rauth { color: var(--muted); font-size: 12px; margin-top: 3px; }
 .rval, .rdate, .rno { white-space: nowrap; font-variant-numeric: tabular-nums; }
 button.mini { padding: 4px 10px; font-size: 12px; background: #fff; border-color: var(--line); }
+.exp { font-size: 10px; text-transform: uppercase; color: #9b1c1c; border: 1px solid #f0c9c9; background: #fdf1f1; padding: 1px 5px; border-radius: 4px; }
 tr.rrow { cursor: pointer; }
 tr.rrow:hover td { background: #fdf6ec; }
 .src { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; padding: 1px 5px; border-radius: 4px; background: #eee; color: #57534e; }

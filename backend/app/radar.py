@@ -187,6 +187,8 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
     args: list = [min_value]
     if open_only:
         sql += " AND (state = '' OR state != 'Deliberare')"
+        # An announcement whose deadline passed cannot be bid on, whatever its state says.
+        sql += " AND deadline != '' AND deadline >= date('now')"
     if max_value:
         sql += " AND value <= ?"
         args.append(max_value)
