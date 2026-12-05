@@ -34,6 +34,13 @@ iar cantitatea e numărul de bucăți; aplicația calculează aria totală.
 docker compose up -d --build     # http://localhost:8900
 ```
 
+Docker rezolvă căile de bind-mount pe **host**, nu în containerul din care rulezi comanda.
+Dacă pornești compose din alt container, dă calea de pe host:
+
+```bash
+PRINTQUOTE_HOST_DATA=/srv/printquote/data docker compose up -d
+```
+
 sau local, fără Docker:
 
 ```bash
