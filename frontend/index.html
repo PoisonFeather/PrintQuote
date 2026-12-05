@@ -57,24 +57,32 @@
     <section class="card">
       <h2>Radar licitații SEAP</h2>
       <div class="grid">
-        <label>Coduri CPV <span class="hint">(18, 22, 45…)</span>
-          <input id="rCpv" type="text" placeholder="18,22">
+        <label class="wide">Ce poate face firma <span class="hint">(cuvinte despărțite prin virgulă)</span>
+          <input id="rKw" type="text" placeholder="tricou, banner, tipar"
+                 value="tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,catalog,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă">
         </label>
-        <label>Cuvânt cheie<input id="rQ" type="text" placeholder="tricou, banner, tipar"></label>
+        <label>Coduri CPV <span class="hint">(opțional)</span>
+          <input id="rCpv" type="text" placeholder="18,22,79">
+        </label>
+        <label>Cuvânt cheie <span class="hint">(opțional)</span>
+          <input id="rQ" type="text" placeholder="tricou, banner, tipar">
+        </label>
         <label>Valoare minimă (RON)<input id="rMin" type="number" min="0" step="1000" value="0"></label>
         <label>Valoare maximă (RON)<input id="rMax" type="number" min="0" step="1000" value="0"></label>
         <label>Termen în (zile)<input id="rDeadline" type="number" min="0" step="1" value="0"></label>
         <label>Sursă
           <select id="rSource">
+            <option value="da,adv" selected>achiziții directe + intenție</option>
             <option value="">toate</option>
-            <option value="da">achiziții directe</option>
-            <option value="adv">anunțuri de intenție</option>
-            <option value="cn">licitații</option>
+            <option value="da">doar achiziții directe</option>
+            <option value="adv">doar anunțuri de intenție</option>
+            <option value="cn">doar licitații</option>
           </select>
         </label>
       </div>
       <div class="actions">
         <button id="rSearch" class="primary">Caută</button>
+        <button id="rReset" class="ghost">Default firmă</button>
         <button id="rSync" class="ghost">Sincronizează tot (30 zile)</button>
         <span class="hint" id="rStatus"></span>
       </div>

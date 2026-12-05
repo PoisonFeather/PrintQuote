@@ -20,6 +20,10 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     $("tab-quote").hidden = btn.dataset.tab !== "quote";
     $("tab-radar").hidden = btn.dataset.tab !== "radar";
+    if (btn.dataset.tab === "radar" && !window.__radarLoaded) {
+      window.__radarLoaded = true;
+      radarSearch();
+    }
   });
 });
 
@@ -134,6 +138,18 @@ $("print").addEventListener("click", () => {
 });
 
 /* ---------- radar ---------- */
+// Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
+const RADAR_DEFAULTS = { cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,catalog,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
+
+function applyRadarDefaults() {
+  $("rCpv").value = RADAR_DEFAULTS.cpv;
+  $("rKw").value = RADAR_DEFAULTS.kw;
+  $("rQ").value = RADAR_DEFAULTS.q;
+  $("rMin").value = RADAR_DEFAULTS.min;
+  $("rMax").value = RADAR_DEFAULTS.max;
+  $("rDeadline").value = RADAR_DEFAULTS.deadline;
+  $("rSource").value = RADAR_DEFAULTS.source;
+}
 function guessProduct(title, prefix) {
   const t = (title || "").toLowerCase();
   if (/tricou|textil|îmbrăcăminte|imbracaminte|hanorac|uniform/.test(t)) return "tricou";
@@ -189,6 +205,7 @@ function renderTenders(data) {
 async function radarSearch() {
   const params = new URLSearchParams({
     cpv: $("rCpv").value.trim(),
+    keywords: $("rKw").value.trim(),
     q: $("rQ").value.trim(),
     min_value: $("rMin").value || "0",
     max_value: $("rMax").value || "0",
@@ -206,6 +223,7 @@ async function radarSearch() {
 }
 
 $("rSearch").addEventListener("click", radarSearch);
+$("rReset").addEventListener("click", () => { applyRadarDefaults(); radarSearch(); });
 $("rSync").addEventListener("click", async () => {
   $("rStatus").textContent = "sincronizez SEAP…";
   try {

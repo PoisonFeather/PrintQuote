@@ -176,8 +176,8 @@ def sync_all(days: int = 30) -> dict:
     return out
 
 
-def search(cpv: list[str] | None = None, q: str = "", min_value: float = 0.0,
-           max_value: float = 0.0, deadline_days: int | None = None,
+def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None = None,
+           min_value: float = 0.0, max_value: float = 0.0, deadline_days: int | None = None,
            sources: list[str] | None = None, limit: int = 200) -> list[dict]:
     sql = "SELECT * FROM tenders WHERE value >= ?"
     args: list = [min_value]
@@ -193,6 +193,10 @@ def search(cpv: list[str] | None = None, q: str = "", min_value: float = 0.0,
     if q:
         sql += " AND (title LIKE ? OR authority LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
+    if keywords:
+        # Any capability keyword in the title is enough: this is a shop that prints many things.
+        sql += " AND (" + " OR ".join("title LIKE ?" for _ in keywords) + ")"
+        args += [f"%{k}%" for k in keywords]
     if deadline_days is not None:
         horizon = (datetime.now(timezone.utc) + timedelta(days=deadline_days)).strftime("%Y-%m-%d")
         sql += " AND deadline != '' AND deadline <= ?"
