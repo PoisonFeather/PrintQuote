@@ -139,7 +139,7 @@ $("print").addEventListener("click", () => {
 
 /* ---------- radar ---------- */
 // Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
-const RADAR_DEFAULTS = { cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,catalog,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
+const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,catalog,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
 
 function applyRadarDefaults() {
   $("rCpv").value = RADAR_DEFAULTS.cpv;
@@ -149,6 +149,7 @@ function applyRadarDefaults() {
   $("rMax").value = RADAR_DEFAULTS.max;
   $("rDeadline").value = RADAR_DEFAULTS.deadline;
   $("rSource").value = RADAR_DEFAULTS.source;
+  $("rOpen").value = RADAR_DEFAULTS.open;
 }
 function guessProduct(title, prefix) {
   const t = (title || "").toLowerCase();
@@ -211,6 +212,7 @@ async function radarSearch() {
     max_value: $("rMax").value || "0",
     deadline_days: $("rDeadline").value || "0",
     sources: $("rSource").value,
+    open_only: $("rOpen").value,
   });
   $("rStatus").textContent = "caut…";
   try {

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
 CREATE TABLE IF NOT EXISTS tenders (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL DEFAULT 'cn',
+  state TEXT NOT NULL DEFAULT '',
   notice_no TEXT,
   title TEXT NOT NULL,
   cpv TEXT,
@@ -74,6 +75,9 @@ def connect() -> sqlite3.Connection:
     if cols and "source" not in cols:
         con.execute("DROP TABLE tenders")
     con.executescript(SCHEMA)
+    if cols and "state" not in cols:
+        con.execute("ALTER TABLE tenders ADD COLUMN state TEXT NOT NULL DEFAULT ''")
+        con.commit()
     if con.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
         con.executemany(
             "INSERT INTO products (id,name,unit,material,ink_per_color,setup_per_color,labor_min,"

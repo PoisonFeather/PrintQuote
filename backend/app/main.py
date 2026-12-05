@@ -183,13 +183,14 @@ def radar_sync(days: int = 30):
 @app.get("/api/radar")
 def radar_search(cpv: str = "", q: str = "", keywords: str = "", min_value: float = 0.0,
                  max_value: float = 0.0, deadline_days: int = 0, sources: str = "",
-                 limit: int = 200):
+                 open_only: bool = True, limit: int = 200):
     prefixes = [c.strip() for c in cpv.split(",") if c.strip()]
     kw = [k.strip().lower() for k in keywords.split(",") if k.strip()]
     src = [s.strip() for s in sources.split(",") if s.strip()]
     rows = radar.search(cpv=prefixes or None, q=q.strip(), keywords=kw or None,
                         min_value=min_value, max_value=max_value,
-                        deadline_days=deadline_days or None, sources=src or None, limit=limit)
+                        deadline_days=deadline_days or None, sources=src or None,
+                        open_only=open_only, limit=limit)
     return {"count": len(rows), "items": rows}
 
 

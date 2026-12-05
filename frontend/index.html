@@ -70,6 +70,12 @@
         <label>Valoare minimă (RON)<input id="rMin" type="number" min="0" step="1000" value="0"></label>
         <label>Valoare maximă (RON)<input id="rMax" type="number" min="0" step="1000" value="0"></label>
         <label>Termen în (zile)<input id="rDeadline" type="number" min="0" step="1" value="0"></label>
+        <label>Doar deschise
+          <select id="rOpen">
+            <option value="1" selected>da — mai pot oferta</option>
+            <option value="0">toate, inclusiv în deliberare</option>
+          </select>
+        </label>
         <label>Sursă
           <select id="rSource">
             <option value="da,adv" selected>achiziții directe + intenție</option>

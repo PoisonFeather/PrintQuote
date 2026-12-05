@@ -51,22 +51,23 @@ def _upsert(rows: list[tuple]) -> None:
         return
     con = connect()
     con.executemany(
-        """INSERT INTO tenders (id, source, notice_no, title, cpv, cpv_prefix, value,
+        """INSERT INTO tenders (id, source, state, notice_no, title, cpv, cpv_prefix, value,
                                authority, published, deadline, fetched_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET
-             title=excluded.title, value=excluded.value, deadline=excluded.deadline,
-             fetched_at=excluded.fetched_at""",
+             state=excluded.state, title=excluded.title, value=excluded.value,
+             deadline=excluded.deadline, fetched_at=excluded.fetched_at""",
         rows,
     )
     con.commit()
     con.close()
 
 
-def _row(source: str, uid, title, cpv, value, authority, published, deadline, now) -> tuple:
+def _row(source: str, uid, notice_no, title, cpv, value, authority, published, deadline,
+         now, state="") -> tuple:
     cpv = (cpv or "").strip()
-    return (f"{source}:{uid}", source, "", (title or "").strip(), cpv, cpv[:2],
-            float(value or 0), (authority or "").strip(), (published or "")[:10],
+    return (f"{source}:{uid}", source, state, notice_no or "", (title or "").strip(), cpv,
+            cpv[:2], float(value or 0), (authority or "").strip(), (published or "")[:10],
             (deadline or "")[:10], now)
 
 
@@ -86,10 +87,10 @@ def sync_cn(days: int = 30, max_pages: int = 40) -> int:
         batch = r.get("items") or []
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for it in batch:
-            row = _row("cn", it.get("cNoticeId"), it.get("contractTitle"), it.get("cpvCodeAndName"),
-                       it.get("estimatedValueRon"), it.get("contractingAuthorityNameAndFN"),
-                       it.get("noticeStateDate"), it.get("minTenderReceiptDeadline"), now)
-            rows.append((row[0], row[1], it.get("noticeNo") or "", *row[3:]))
+            rows.append(_row("cn", it.get("cNoticeId"), it.get("noticeNo"),
+                             it.get("contractTitle"), it.get("cpvCodeAndName"),
+                             it.get("estimatedValueRon"), it.get("contractingAuthorityNameAndFN"),
+                             it.get("noticeStateDate"), it.get("minTenderReceiptDeadline"), now))
         if not batch or len(rows) >= total:
             break
         page += 1
@@ -110,11 +111,12 @@ def _da_day(day) -> list[tuple]:
         batch = r.get("items") or []
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for it in batch:
-            row = _row("da", it.get("directAcquisitionId"), it.get("directAcquisitionName"),
-                       it.get("cpvCode"), it.get("estimatedValueRon"),
-                       it.get("contractingAuthority"), it.get("publicationDate"),
-                       it.get("supplierDecisionDeadline"), now)
-            rows.append((row[0], row[1], it.get("uniqueIdentificationCode") or "", *row[3:]))
+            state = (it.get("sysDirectAcquisitionState") or {}).get("text") or ""
+            rows.append(_row("da", it.get("directAcquisitionId"), it.get("uniqueIdentificationCode"),
+                             it.get("directAcquisitionName"), it.get("cpvCode"),
+                             it.get("estimatedValueRon"), it.get("contractingAuthority"),
+                             it.get("publicationDate"), it.get("supplierDecisionDeadline"),
+                             now, state))
         if len(batch) < 100:
             break
         page += 1
@@ -143,10 +145,11 @@ def _adv_window(bounds: tuple[str, str]) -> list[tuple]:
         batch = r.get("items") or []
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for it in batch:
-            row = _row("adv", it.get("advNoticeId"), it.get("contractObject"), it.get("cpvCode"),
-                       it.get("estimatedValue"), it.get("contractingAuthority"),
-                       it.get("publicationDate"), it.get("tenderReceiptDeadline"), now)
-            rows.append((row[0], row[1], it.get("noticeNo") or "", *row[3:]))
+            state = (it.get("sysNoticeState") or {}).get("text") or ""
+            rows.append(_row("adv", it.get("advNoticeId"), it.get("noticeNo"),
+                             it.get("contractObject"), it.get("cpvCode"), it.get("estimatedValue"),
+                             it.get("contractingAuthority"), it.get("publicationDate"),
+                             it.get("tenderReceiptDeadline"), now, state))
         if len(batch) < 100:
             break
         page += 1
@@ -178,9 +181,12 @@ def sync_all(days: int = 30) -> dict:
 
 def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None = None,
            min_value: float = 0.0, max_value: float = 0.0, deadline_days: int | None = None,
-           sources: list[str] | None = None, limit: int = 200) -> list[dict]:
+           sources: list[str] | None = None, open_only: bool = True,
+           limit: int = 200) -> list[dict]:
     sql = "SELECT * FROM tenders WHERE value >= ?"
     args: list = [min_value]
+    if open_only:
+        sql += " AND (state = '' OR state != 'Deliberare')"
     if max_value:
         sql += " AND value <= ?"
         args.append(max_value)
@@ -216,8 +222,7 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
         elif item["source"] == "da":
             item["url"] = f"{BASE}/pub/direct-acquisition/view/{uid}"
         else:
-            # ADV detail route is not public yet; the portal is the honest fallback.
-            item["url"] = BASE + "/pub"
+            item["url"] = f"{BASE}/pub/notices/adv-notices/view/{uid}"
         out.append(item)
     return out
 
