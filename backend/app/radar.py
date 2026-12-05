@@ -1,99 +1,195 @@
-"""SEAP radar: pulls public contract notices (anunțuri de participare) into SQLite.
+"""SEAP radar: contract notices, direct acquisitions and advertising notices.
 
-The site's search UI calls a public JSON endpoint. It caps `total` at 3000 and ignores
-CPV filters server-side, so we page through 30-day windows and filter locally.
+Three public endpoints, no login. All of them cap results (2,000–3,000) and ignore CPV
+filters server-side, so we page through date windows and filter locally.
 
-Direct acquisitions (achiziții directe) live behind a different catalogue and are added
-separately once their endpoint is confirmed.
+  CN   /api-pub/NoticeCommon/GetCNoticeList/                       (~833/month)
+  DA   /api-pub/DirectAcquisitionCommon/GetDirectAcquisitionList/  (~40-50k/month)
+  ADV  /api-pub/AdvNoticeCommon/GetAdvNoticeList/                  (~9.4k/month, intent)
 """
 from __future__ import annotations
 
-import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import httpx
 
 from .db import connect
 
-API = "https://www.e-licitatie.ro/api-pub/NoticeCommon/GetCNoticeList/"
+BASE = "https://www.e-licitatie.ro"
+API_CN = BASE + "/api-pub/NoticeCommon/GetCNoticeList/"
+API_DA = BASE + "/api-pub/DirectAcquisitionCommon/GetDirectAcquisitionList/"
+API_ADV = BASE + "/api-pub/AdvNoticeCommon/GetAdvNoticeList/"
+
 HEADERS = {
     "Content-Type": "application/json",
     "Accept": "application/json",
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) printquote/1.0",
-    "Origin": "https://www.e-licitatie.ro",
-    "Referer": "https://www.e-licitatie.ro/pub/notices/contract-notices/list/2/1",
+    "Origin": BASE,
+    "Referer": BASE + "/",
 }
 
+TZ = timezone(timedelta(hours=2))  # SEAP compares dates in +02:00
 
-def _post(body: dict, timeout: float = 45.0, attempts: int = 3) -> dict:
+
+def _post(url: str, body: dict, timeout: float = 45.0, attempts: int = 3) -> dict:
     last: Exception | None = None
     for i in range(attempts):
         try:
-            r = httpx.post(API, json=body, headers=HEADERS, timeout=timeout)
+            r = httpx.post(url, json=body, headers=HEADERS, timeout=timeout)
             r.raise_for_status()
             return r.json()
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(1.5 * (i + 1))
+            time.sleep(1.2 * (i + 1))
     raise last if last else RuntimeError("SEAP request failed")
 
 
-def _page(days: int, page: int) -> dict:
+def _upsert(rows: list[tuple]) -> None:
+    if not rows:
+        return
+    con = connect()
+    con.executemany(
+        """INSERT INTO tenders (id, source, notice_no, title, cpv, cpv_prefix, value,
+                               authority, published, deadline, fetched_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET
+             title=excluded.title, value=excluded.value, deadline=excluded.deadline,
+             fetched_at=excluded.fetched_at""",
+        rows,
+    )
+    con.commit()
+    con.close()
+
+
+def _row(source: str, uid, title, cpv, value, authority, published, deadline, now) -> tuple:
+    cpv = (cpv or "").strip()
+    return (f"{source}:{uid}", source, "", (title or "").strip(), cpv, cpv[:2],
+            float(value or 0), (authority or "").strip(), (published or "")[:10],
+            (deadline or "")[:10], now)
+
+
+def sync_cn(days: int = 30, max_pages: int = 40) -> int:
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=days)
-    return _post({
-        "sysNoticeTypeIds": [2],          # anunț de participare
-        "sortProperties": [],
-        "pageSize": 100,
-        "hasUnansweredQuestions": False,
-        "startPublicationDate": start.isoformat().replace("+00:00", "Z"),
-        "endPublicationDate": end.isoformat().replace("+00:00", "Z"),
-        "pageIndex": page,
-    })
-
-
-def sync(days: int = 30, max_pages: int = 40) -> dict:
-    items, total, page = [], 0, 0
+    rows, page, total = [], 0, 0
     while page < max_pages:
-        r = _page(days, page)
+        r = _post(API_CN, {
+            "sysNoticeTypeIds": [2], "sortProperties": [], "pageSize": 100,
+            "hasUnansweredQuestions": False,
+            "startPublicationDate": start.isoformat().replace("+00:00", "Z"),
+            "endPublicationDate": end.isoformat().replace("+00:00", "Z"),
+            "pageIndex": page,
+        })
         total = r.get("total", 0)
         batch = r.get("items") or []
-        items.extend(batch)
-        if not batch or len(items) >= total:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for it in batch:
+            row = _row("cn", it.get("cNoticeId"), it.get("contractTitle"), it.get("cpvCodeAndName"),
+                       it.get("estimatedValueRon"), it.get("contractingAuthorityNameAndFN"),
+                       it.get("noticeStateDate"), it.get("minTenderReceiptDeadline"), now)
+            rows.append((row[0], row[1], it.get("noticeNo") or "", *row[3:]))
+        if not batch or len(rows) >= total:
             break
         page += 1
+    _upsert(rows)
+    return len(rows)
 
+
+def _da_day(day) -> list[tuple]:
+    start, end = f"{day}T00:00:00+02:00", f"{day}T23:59:59+02:00"
+    rows, page = [], 0
+    while page < 25:
+        r = _post(API_DA, {
+            "pageSize": 100, "pageIndex": page, "showOngoingDa": True,
+            "sysDirectAcquisitionStateId": None, "finalizationDateStart": None,
+            "finalizationDateEnd": None, "publicationDateStart": start,
+            "publicationDateEnd": end, "sortProperties": [],
+        })
+        batch = r.get("items") or []
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for it in batch:
+            row = _row("da", it.get("directAcquisitionId"), it.get("directAcquisitionName"),
+                       it.get("cpvCode"), it.get("estimatedValueRon"),
+                       it.get("contractingAuthority"), it.get("publicationDate"),
+                       it.get("supplierDecisionDeadline"), now)
+            rows.append((row[0], row[1], it.get("uniqueIdentificationCode") or "", *row[3:]))
+        if len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
+def sync_da(days: int = 30, workers: int = 4) -> int:
+    today = datetime.now(TZ).date()
+    dates = [today - timedelta(days=back) for back in range(days)]
+    rows: list[tuple] = []
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for part in ex.map(_da_day, dates):
+            rows.extend(part)
+    _upsert(rows)
+    return len(rows)
+
+
+def _adv_window(bounds: tuple[str, str]) -> list[tuple]:
+    start, end = bounds
+    rows, page = [], 0
+    while page < 25:
+        r = _post(API_ADV, {
+            "pageIndex": page, "pageSize": 100, "publicationDateStart": start,
+            "publicationDateEnd": end, "sysNoticeStateId": 2,
+        })
+        batch = r.get("items") or []
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for it in batch:
+            row = _row("adv", it.get("advNoticeId"), it.get("contractObject"), it.get("cpvCode"),
+                       it.get("estimatedValue"), it.get("contractingAuthority"),
+                       it.get("publicationDate"), it.get("tenderReceiptDeadline"), now)
+            rows.append((row[0], row[1], it.get("noticeNo") or "", *row[3:]))
+        if len(batch) < 100:
+            break
+        page += 1
+    return rows
+
+
+def sync_adv(days: int = 30, workers: int = 4) -> int:
+    today = datetime.now(TZ).date()
+    windows = [(f"{today - timedelta(days=back + 6)}T00:00:00+02:00",
+                f"{today - timedelta(days=back)}T23:59:59+02:00")
+               for back in range(0, days, 7)]
+    rows: list[tuple] = []
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for part in ex.map(_adv_window, windows):
+            rows.extend(part)
+    _upsert(rows)
+    return len(rows)
+
+
+def sync_all(days: int = 30) -> dict:
+    out = {"cn": sync_cn(days), "da": sync_da(days), "adv": sync_adv(days)}
     con = connect()
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    for it in items:
-        cpv = (it.get("cpvCodeAndName") or "").strip()
-        con.execute(
-            """INSERT INTO tenders (id, notice_no, title, cpv, cpv_prefix, value, authority,
-                                    published, deadline, fetched_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(id) DO UPDATE SET
-                 title=excluded.title, value=excluded.value, deadline=excluded.deadline,
-                 fetched_at=excluded.fetched_at""",
-            (it.get("cNoticeId"), it.get("noticeNo"), it.get("contractTitle") or "",
-             cpv, cpv[:2], it.get("estimatedValueRon") or 0.0,
-             it.get("contractingAuthorityNameAndFN") or "",
-             (it.get("noticeStateDate") or "")[:10],
-             (it.get("minTenderReceiptDeadline") or "")[:10], now),
-        )
-    con.commit()
-    stored = con.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
+    out["stored"] = con.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
+    out["by_source"] = {r["source"]: r["n"] for r in
+                        con.execute("SELECT source, COUNT(*) n FROM tenders GROUP BY source")}
     con.close()
-    return {"fetched": len(items), "reported_total": total, "stored": stored}
+    return out
 
 
 def search(cpv: list[str] | None = None, q: str = "", min_value: float = 0.0,
-           deadline_days: int | None = None, limit: int = 200) -> list[dict]:
+           max_value: float = 0.0, deadline_days: int | None = None,
+           sources: list[str] | None = None, limit: int = 200) -> list[dict]:
     sql = "SELECT * FROM tenders WHERE value >= ?"
     args: list = [min_value]
+    if max_value:
+        sql += " AND value <= ?"
+        args.append(max_value)
     if cpv:
         sql += f" AND cpv_prefix IN ({','.join('?' * len(cpv))})"
         args += cpv
+    if sources:
+        sql += f" AND source IN ({','.join('?' * len(sources))})"
+        args += sources
     if q:
         sql += " AND (title LIKE ? OR authority LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
@@ -101,9 +197,20 @@ def search(cpv: list[str] | None = None, q: str = "", min_value: float = 0.0,
         horizon = (datetime.now(timezone.utc) + timedelta(days=deadline_days)).strftime("%Y-%m-%d")
         sql += " AND deadline != '' AND deadline <= ?"
         args.append(horizon)
-    sql += " ORDER BY value DESC LIMIT ?"
+    sql += " ORDER BY published DESC, value DESC LIMIT ?"
     args.append(limit)
     con = connect()
     rows = con.execute(sql, args).fetchall()
     con.close()
-    return [dict(r) for r in rows]
+    out = []
+    for row in rows:
+        item = dict(row)
+        uid = str(item["id"]).split(":", 1)[1]
+        if item["source"] == "cn":
+            item["url"] = (f"{BASE}/pub/notices/c-notice/v2/view/{uid}"
+                           f"?noticeNo={item['notice_no']}")
+        else:
+            # DA/ADV detail pages are not publicly routable; the portal is the honest fallback.
+            item["url"] = BASE + "/pub"
+        out.append(item)
+    return out

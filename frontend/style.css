@@ -133,6 +133,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .rauth { color: var(--muted); font-size: 12px; margin-top: 3px; }
 .rval, .rdate, .rno { white-space: nowrap; font-variant-numeric: tabular-nums; }
 button.mini { padding: 4px 10px; font-size: 12px; background: #fff; border-color: var(--line); }
+tr.rrow { cursor: pointer; }
+tr.rrow:hover td { background: #fdf6ec; }
+.src { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; padding: 1px 5px; border-radius: 4px; background: #eee; color: #57534e; }
+.src.da { background: #e6f0e6; color: #2f6b3a; }
+.src.adv { background: #f2ecdf; color: #8a6a1f; }
+.src.cn { background: #e8e9f2; color: #3f4680; }
 
 @media (max-width: 640px) {
   .qrow { grid-template-columns: 40px 1fr 110px; }

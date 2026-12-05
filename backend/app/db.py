@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS products (
   sort INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tenders (
-  id INTEGER PRIMARY KEY,
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL DEFAULT 'cn',
   notice_no TEXT,
   title TEXT NOT NULL,
   cpv TEXT,
@@ -68,6 +69,10 @@ def connect() -> sqlite3.Connection:
     Path(DB).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
+    # v1 had an INTEGER id and no source column; the tender cache is re-fetchable.
+    cols = [r[1] for r in con.execute("PRAGMA table_info(tenders)")]
+    if cols and "source" not in cols:
+        con.execute("DROP TABLE tenders")
     con.executescript(SCHEMA)
     if con.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
         con.executemany(

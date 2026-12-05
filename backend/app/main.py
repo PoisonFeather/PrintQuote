@@ -175,17 +175,19 @@ def quote_document(quote_id: int):
 @app.post("/api/radar/sync")
 def radar_sync(days: int = 30):
     try:
-        return radar.sync(days=days)
+        return radar.sync_all(days=days)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"SEAP unavailable: {e}") from e
 
 
 @app.get("/api/radar")
-def radar_search(cpv: str = "", q: str = "", min_value: float = 0.0,
-                 deadline_days: int = 0, limit: int = 200):
+def radar_search(cpv: str = "", q: str = "", min_value: float = 0.0, max_value: float = 0.0,
+                 deadline_days: int = 0, sources: str = "", limit: int = 200):
     prefixes = [c.strip() for c in cpv.split(",") if c.strip()]
+    src = [s.strip() for s in sources.split(",") if s.strip()]
     rows = radar.search(cpv=prefixes or None, q=q.strip(), min_value=min_value,
-                        deadline_days=deadline_days or None, limit=limit)
+                        max_value=max_value, deadline_days=deadline_days or None,
+                        sources=src or None, limit=limit)
     return {"count": len(rows), "items": rows}
 
 

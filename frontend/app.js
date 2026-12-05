@@ -134,9 +134,23 @@ $("print").addEventListener("click", () => {
 });
 
 /* ---------- radar ---------- */
-function productForCpv(prefix) {
+function guessProduct(title, prefix) {
+  const t = (title || "").toLowerCase();
+  if (/tricou|textil|îmbrăcăminte|imbracaminte|hanorac|uniform/.test(t)) return "tricou";
+  if (/banner|autocolant|mesh|roll-?up|afiș|afis/.test(t)) return "banner_pvc";
+  if (/manual|broșur|brosur|flyer|pliant|catalog|tipar|tipări/.test(t)) return "flyer_a5";
   const map = { "18": "tricou", "19": "tricou", "22": "flyer_a5", "39": "rollup", "30": "rollup" };
   return map[prefix] || "tricou";
+}
+
+function prefillQuote(cpv, title, authority) {
+  $("product").value = guessProduct(title, cpv);
+  toggleArea();
+  $("client").value = (authority || "").replace(/^\d+\s*-?\s*/, "");
+  $("notes").value = title || "";
+  document.querySelector('.tab[data-tab="quote"]').click();
+  refreshPreview();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function renderTenders(data) {
@@ -149,8 +163,8 @@ function renderTenders(data) {
     <table class="rtable">
       <thead><tr><th>Anunț</th><th>Obiect</th><th>CPV</th><th>Valoare</th><th>Termen</th><th></th></tr></thead>
       <tbody>${data.items.map((t) => `
-        <tr>
-          <td class="rno">${esc(t.notice_no)}</td>
+        <tr class="rrow" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}" data-url="${esc(t.url)}">
+          <td class="rno"><span class="src ${t.source}">${t.source}</span> ${esc(t.notice_no)}</td>
           <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div></td>
           <td class="rcpv">${esc((t.cpv || "").slice(0, 8))}</td>
           <td class="rval">${t.value ? money(t.value) : "—"}</td>
@@ -159,15 +173,16 @@ function renderTenders(data) {
         </tr>`).join("")}
       </tbody>
     </table>`;
-  $("rResults").querySelectorAll("button.mini").forEach((b) => {
-    b.addEventListener("click", () => {
-      $("product").value = productForCpv(b.dataset.cpv);
-      toggleArea();
-      $("client").value = b.dataset.auth.replace(/^\d+\s*-\s*/, "");
-      $("notes").value = b.dataset.title;
-      document.querySelector('.tab[data-tab="quote"]').click();
-      refreshPreview();
+  const go = (el) => prefillQuote(el.dataset.cpv, el.dataset.title, el.dataset.auth);
+  $("rResults").querySelectorAll("tr.rrow").forEach((row) => {
+    row.addEventListener("click", () => {
+      const url = row.dataset.url;
+      if (url) window.open(url, "_blank", "noopener");
+      else go(row);
     });
+  });
+  $("rResults").querySelectorAll("button.mini").forEach((b) => {
+    b.addEventListener("click", (ev) => { ev.stopPropagation(); go(b.closest("tr")); });
   });
 }
 
@@ -176,7 +191,9 @@ async function radarSearch() {
     cpv: $("rCpv").value.trim(),
     q: $("rQ").value.trim(),
     min_value: $("rMin").value || "0",
+    max_value: $("rMax").value || "0",
     deadline_days: $("rDeadline").value || "0",
+    sources: $("rSource").value,
   });
   $("rStatus").textContent = "caut…";
   try {
@@ -193,7 +210,8 @@ $("rSync").addEventListener("click", async () => {
   $("rStatus").textContent = "sincronizez SEAP…";
   try {
     const r = await api("/api/radar/sync", { method: "POST" });
-    $("rStatus").textContent = `${r.fetched} anunțuri citite · ${r.stored} în bază`;
+    const parts = [`licitații ${r.cn}`, `achiziții directe ${r.da}`, `intenție ${r.adv}`];
+    $("rStatus").textContent = `${parts.join(" · ")} — total ${r.stored} în bază`;
     await radarSearch();
   } catch (e) {
     $("rStatus").textContent = e.message;
