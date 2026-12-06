@@ -171,6 +171,8 @@ def sync_adv(days: int = 30, workers: int = 4) -> int:
 
 def sync_all(days: int = 30) -> dict:
     out = {"cn": sync_cn(days), "da": sync_da(days), "adv": sync_adv(days)}
+    # Keep only what can still be bid on: expired and in-evaluation rows are dead weight.
+    out["purged"] = purge_stale()
     con = connect()
     out["stored"] = con.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
     out["by_source"] = {r["source"]: r["n"] for r in
@@ -229,6 +231,22 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
     return out
 
 
-if __name__ == "__main__":  # python -m app.radar 30
+def purge_stale() -> int:
+    """Drop announcements that can no longer be bid on: deadline passed, or in evaluation."""
+    con = connect()
+    cur = con.execute(
+        """DELETE FROM tenders
+           WHERE state = 'Deliberare'
+              OR (deadline != '' AND deadline < date('now'))"""
+    )
+    n = cur.rowcount
+    con.commit()
+    con.execute("VACUUM")
+    con.close()
+    return n
+
+
+if __name__ == "__main__":  # python -m app.radar [days|purge]
     import sys
-    print(sync_all(int(sys.argv[1]) if len(sys.argv) > 1 else 30))
+    arg = sys.argv[1] if len(sys.argv) > 1 else "30"
+    print(purge_stale() if arg == "purge" else sync_all(int(arg)))
