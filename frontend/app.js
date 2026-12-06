@@ -139,7 +139,7 @@ $("print").addEventListener("click", () => {
 
 /* ---------- radar ---------- */
 // Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
-const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,catalog,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
+const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
 
 function applyRadarDefaults() {
   $("rCpv").value = RADAR_DEFAULTS.cpv;
