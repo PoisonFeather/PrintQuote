@@ -139,7 +139,8 @@ $("print").addEventListener("click", () => {
 
 /* ---------- radar ---------- */
 // Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
-const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,imprimare,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă,litere volumetrice,casetă luminoasă,totem,panou,placare,gravare,plexiglas,alucobond,forex,dibond,decupaj,printare 3d,machetă,trofeu,ecuson,lanyard,pix,cană", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
+const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,imprimare,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă,litere volumetrice,casetă luminoasă,totem,panou,placare,gravare,plexiglas,alucobond,forex,dibond,decupaj,printare 3d,machetă,trofeu,ecuson,lanyard,pix,cană",  q: "", min: "0", max: "0", deadline: "0", source: "da,adv",
+  ex: "web, website, www, online, social media, facebook, instagram, newsletter, hosting, domeniu, spot publicitar, radio, televiziune, postare" };
 
 function applyRadarDefaults() {
   $("rCpv").value = RADAR_DEFAULTS.cpv;
@@ -150,6 +151,7 @@ function applyRadarDefaults() {
   $("rDeadline").value = RADAR_DEFAULTS.deadline;
   $("rSource").value = RADAR_DEFAULTS.source;
   $("rOpen").value = RADAR_DEFAULTS.open;
+  $("rEx").value = RADAR_DEFAULTS.ex;
 }
 function guessProduct(title, prefix) {
   const t = (title || "").toLowerCase();
@@ -296,6 +298,7 @@ async function radarSearch() {
     deadline_days: $("rDeadline").value || "0",
     sources: $("rSource").value,
     open_only: $("rOpen").value,
+    exclude: $("rEx").value.trim(),
   });
   $("rStatus").textContent = "caut…";
   try {
@@ -305,7 +308,7 @@ async function radarSearch() {
     const { set } = selection();
     [...set].forEach((id) => { if (!visible.has(id)) set.delete(id); });
     renderTenders(data);
-    $("rStatus").textContent = `${data.count} potriviri`;
+    $("rStatus").textContent = `${data.count} potriviri` + (data.blocked ? ` · ${data.blocked} ascunse (publicitate online)` : "");
   } catch (e) {
     $("rStatus").textContent = e.message;
   }

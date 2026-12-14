@@ -183,6 +183,15 @@ def sync_all(days: int = 30) -> dict:
     return out
 
 
+# Titles that talk about web/online advertising, not printed work: the word "banner"
+# alone pulls in "banner pe pagina www...". Matched like keywords (word boundaries).
+DEFAULT_EXCLUDES = [
+    "web", "website", "www", "online", "social media", "facebook", "instagram",
+    "newsletter", "hosting", "domeniu", "spot publicitar", "radio", "televiziune",
+    "postare", "comunitate online",
+]
+
+
 def _norm(text: str) -> str:
     """Lowercase, strip diacritics and punctuation: 'Tipărire' -> 'tiparire'."""
     s = unicodedata.normalize("NFKD", (text or "").lower())
@@ -247,7 +256,7 @@ def get_by_ids(ids: list[str]) -> list[dict]:
 def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None = None,
            min_value: float = 0.0, max_value: float = 0.0, deadline_days: int | None = None,
            sources: list[str] | None = None, open_only: bool = True,
-           limit: int = 200) -> list[dict]:
+           limit: int = 200, exclude: list[str] | None = None) -> list[dict]:
     sql = "SELECT * FROM tenders WHERE value >= ?"
     args: list = [min_value]
     if open_only:
@@ -266,6 +275,7 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
     if q:
         sql += " AND (title LIKE ? OR authority LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
+    excludes = [(k, pat) for k in (DEFAULT_EXCLUDES + (exclude or [])) if (pat := _kw_pattern(k))]
     patterns: list[tuple[str, re.Pattern]] = []
     if keywords:
         # Matching happens in Python so it can ignore diacritics and respect word
@@ -288,16 +298,22 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
             it["matches"] = []
             it["score"] = 0
         return items
-    scored = []
+    scored, blocked = [], 0
     for it in items:
         hits = _score_keywords(it, patterns)
+        if hits and excludes and _score_keywords(it, excludes):
+            blocked += 1  # would have matched, but it is web/online advertising
+            continue
         if hits:
             it["matches"] = hits
             it["score"] = len(hits)
             scored.append(it)
     scored.sort(key=lambda i: (i["published"], i["value"]), reverse=True)
     scored.sort(key=lambda i: i["score"], reverse=True)
-    return scored[:limit]
+    out = scored[:limit]
+    if out:
+        out[0]["_blocked"] = blocked  # surfaced so the UI can say what it hid
+    return out
 
 
 def purge_stale() -> int:
