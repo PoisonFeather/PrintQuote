@@ -189,6 +189,8 @@ DEFAULT_EXCLUDES = [
     "web", "website", "www", "online", "social media", "facebook", "instagram",
     "newsletter", "hosting", "domeniu", "spot publicitar", "radio", "televiziune",
     "postare", "comunitate online",
+    # IT consumables match "tipărire" only because the printer prints:
+    "toner", "tonere", "cartus", "cartuse", "imprimanta", "imprimante", "multifunctional",
 ]
 
 

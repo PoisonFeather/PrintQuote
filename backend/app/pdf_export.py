@@ -116,19 +116,27 @@ table.meta td:last-child .v { white-space: nowrap; }
         font-size: 7pt; color: #a8a29e; text-align: center; }
 .section { font-size: 7pt; letter-spacing: 1.2pt; text-transform: uppercase; color: #8a8177;
            margin: 0 0 5pt; }
-table.sum { width: 100%; border-collapse: collapse; font-size: 7.5pt; }
+table.sum { width: 100%; border-collapse: collapse; font-size: 7.5pt; table-layout: fixed; }
+table.sum th:nth-child(1), table.sum td:nth-child(1) { width: 4%; }
+table.sum th:nth-child(2), table.sum td:nth-child(2) { width: 15%; }
+table.sum th:nth-child(3), table.sum td:nth-child(3) { width: 33%; }
+table.sum th:nth-child(4), table.sum td:nth-child(4) { width: 20%; }
+table.sum th:nth-child(5), table.sum td:nth-child(5) { width: 17%; }
+table.sum th:nth-child(6), table.sum td:nth-child(6) { width: 11%; }
+table.sum td { word-break: break-word; overflow-wrap: anywhere; }
 table.sum th { text-align: left; font-size: 6.3pt; text-transform: uppercase; letter-spacing: 0.5pt;
                color: #8a8177; border-bottom: 0.9pt solid #d6cdc2; padding: 3pt 4pt; }
 table.sum td { padding: 3.5pt 4pt; border-bottom: 0.5pt solid #f0ece7; vertical-align: top; }
 table.sum tr:nth-child(even) td { background: #fdfaf6; }
 table.sum .num { color: #a8a29e; }
-table.sum .val { text-align: right; white-space: nowrap; }
+table.sum .val { text-align: right; white-space: nowrap; font-size: 7.2pt;
+                 font-variant-numeric: tabular-nums; }
 table.sum .term { white-space: nowrap; }
 .det { page-break-before: always; }
 .legend { margin-top: 12pt; background: #faf7f2; border: 0.6pt solid #ece1d1; border-radius: 4pt;
           padding: 7pt 9pt; font-size: 7.2pt; color: #57534e; line-height: 1.4; }
 .legend b { color: #1c1917; }
-.chips { margin: 1pt 0 3pt; }
+.chips { display: block; margin: 1pt 0 3pt; }
 .chip { display: inline-block; font-size: 6.2pt; background: #f6ece2; color: #8a3d12;
         border-radius: 2pt; padding: 0.6pt 3pt; margin-right: 2pt; }
 .obs { margin-top: 5pt; font-size: 6.5pt; color: #b3aca4; }
@@ -164,7 +172,7 @@ def build_pdf(items: list[dict], generated_at: datetime | None = None) -> bytes:
         <td class="num">{n}</td>
         <td><span class="badge" style="background:{color}">{_esc(src)}</span>{_esc(it.get("notice_no") or "")}</td>
         <td>{_esc(_trim(it.get("title"), 78))}</td>
-        <td>{_esc(_trim(it.get("authority"), 42))}</td>
+        <td>{_esc(_trim(it.get("authority"), 34))}</td>
         <td class="val">{_ron(it.get("value"))}</td>
         <td class="term">{'<span class="hot">' if days is not None and days <= 3 else ''}{short}{'</span>' if days is not None and days <= 3 else ''}</td>
       </tr>""")
