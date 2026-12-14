@@ -139,7 +139,7 @@ $("print").addEventListener("click", () => {
 
 /* ---------- radar ---------- */
 // Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
-const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
+const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,imprimare,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă,litere volumetrice,casetă luminoasă,totem,panou,placare,gravare,plexiglas,alucobond,forex,dibond,decupaj,printare 3d,machetă,trofeu,ecuson,lanyard,pix,cană", q: "", min: "0", max: "0", deadline: "0", source: "da,adv" };
 
 function applyRadarDefaults() {
   $("rCpv").value = RADAR_DEFAULTS.cpv;
@@ -198,7 +198,7 @@ function renderTenders(data) {
     return;
   }
   $("rResults").innerHTML = `
-    <div class="rhead">${data.count} rezultate (afișate după valoare) · bifează anunțurile pe care le vrei în PDF</div>
+    <div class="rhead">${data.count} rezultate · sortate după câte cuvinte-cheie se potrivesc · bifează ce vrei în PDF</div>
     <table class="rtable">
       <thead><tr>
         <th class="rchk"><input type="checkbox" id="rAll" title="Selectează tot"></th>
@@ -208,7 +208,7 @@ function renderTenders(data) {
         <tr class="rrow${set.has(t.id) ? " sel" : ""}" data-id="${esc(t.id)}" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}" data-url="${esc(t.url)}">
           <td class="rchk"><input type="checkbox" class="rpick" value="${esc(t.id)}" ${set.has(t.id) ? "checked" : ""}></td>
           <td class="rno"><span class="src ${t.source}">${t.source}</span> ${esc(t.notice_no)}</td>
-          <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div></td>
+          <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div>${(t.matches || []).length ? `<div class="rmatch">${t.matches.map((m) => `<span>${esc(m)}</span>`).join("")}</div>` : ""}</td>
           <td class="rcpv">${esc((t.cpv || "").slice(0, 8))}</td>
           <td class="rval">${t.value ? money(t.value) : "—"}</td>
           <td class="rdate">${esc(t.deadline || "—")}${t.deadline && t.deadline < new Date().toISOString().slice(0,10) ? ' <span class="exp">expirat</span>' : ""}</td>
@@ -264,7 +264,7 @@ async function exportPdf() {
     const res = await fetch("/api/radar/export.pdf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids }),
+      body: JSON.stringify({ ids, keywords: $("rKw").value.split(",").map((k) => k.trim()).filter(Boolean) }),
     });
     if (!res.ok) throw new Error((await res.text()).slice(0, 200) || res.statusText);
     const blob = await res.blob();

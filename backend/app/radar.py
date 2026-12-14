@@ -9,7 +9,9 @@ filters server-side, so we page through date windows and filter locally.
 """
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -181,6 +183,32 @@ def sync_all(days: int = 30) -> dict:
     return out
 
 
+def _norm(text: str) -> str:
+    """Lowercase, strip diacritics and punctuation: 'Tipărire' -> 'tiparire'."""
+    s = unicodedata.normalize("NFKD", (text or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _kw_pattern(keyword: str):
+    """Word-level matcher.
+
+    Short keywords match whole words only ('cana' must not hit 'canalizare'); from six
+    characters up they match word prefixes, so 'printare' also finds 'printarea'.
+    """
+    k = _norm(keyword)
+    if not k:
+        return None
+    esc = re.escape(k)
+    tail = "" if len(k) >= 6 else r"(?!\w)"
+    return re.compile(r"(?<!\w)" + esc + tail)
+
+
+def _score_keywords(item: dict, patterns: list[tuple[str, re.Pattern]]) -> list[str]:
+    hay = _norm(f"{item.get('title', '')} {item.get('cpv', '')} {item.get('authority', '')}")
+    return [raw for raw, pat in patterns if pat.search(hay)]
+
+
 def _decorate(item: dict) -> dict:
     """Add the verified SEAP detail URL for one tender row."""
     item = dict(item)
@@ -193,6 +221,15 @@ def _decorate(item: dict) -> dict:
     else:
         item["url"] = f"{BASE}/pub/notices/adv-notices/view/{uid}"
     return item
+
+
+def score_items(items: list[dict], keywords: list[str] | None) -> list[dict]:
+    """Attach `matches`/`score` to already-fetched rows (used by the PDF export)."""
+    patterns = [(k, pat) for k in (keywords or []) if (pat := _kw_pattern(k))]
+    for it in items:
+        it["matches"] = _score_keywords(it, patterns) if patterns else []
+        it["score"] = len(it["matches"])
+    return items
 
 
 def get_by_ids(ids: list[str]) -> list[dict]:
@@ -229,20 +266,38 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
     if q:
         sql += " AND (title LIKE ? OR authority LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
+    patterns: list[tuple[str, re.Pattern]] = []
     if keywords:
-        # Any capability keyword in the title is enough: this is a shop that prints many things.
-        sql += " AND (" + " OR ".join("title LIKE ?" for _ in keywords) + ")"
-        args += [f"%{k}%" for k in keywords]
+        # Matching happens in Python so it can ignore diacritics and respect word
+        # boundaries ('cana' must not match 'canalizare'); the row count is small.
+        patterns = [(k, pat) for k in keywords if (pat := _kw_pattern(k))]
     if deadline_days is not None:
         horizon = (datetime.now(timezone.utc) + timedelta(days=deadline_days)).strftime("%Y-%m-%d")
         sql += " AND deadline != '' AND deadline <= ?"
         args.append(horizon)
-    sql += " ORDER BY published DESC, value DESC LIMIT ?"
-    args.append(limit)
+    sql += " ORDER BY published DESC, value DESC"
+    if not patterns:
+        sql += " LIMIT ?"
+        args.append(limit)
     con = connect()
     rows = con.execute(sql, args).fetchall()
     con.close()
-    return [_decorate(dict(row)) for row in rows]
+    items = [_decorate(dict(row)) for row in rows]
+    if not patterns:
+        for it in items:
+            it["matches"] = []
+            it["score"] = 0
+        return items
+    scored = []
+    for it in items:
+        hits = _score_keywords(it, patterns)
+        if hits:
+            it["matches"] = hits
+            it["score"] = len(hits)
+            scored.append(it)
+    scored.sort(key=lambda i: (i["published"], i["value"]), reverse=True)
+    scored.sort(key=lambda i: i["score"], reverse=True)
+    return scored[:limit]
 
 
 def purge_stale() -> int:

@@ -42,6 +42,12 @@ def _date(value) -> str:
     return text
 
 
+def _date_short(value) -> str:
+    """ISO date -> dd.mm (the year is noise for a deadline two weeks out)."""
+    text = _date(value)
+    return f"{text[:5]}" if len(text) == 10 else text
+
+
 def _ron_compact(value) -> str:
     """Totals in the header: milioane keeps the stat box on one line."""
     v = float(value or 0)
@@ -53,6 +59,11 @@ def _ron_compact(value) -> str:
 
 def _days_text(days: int) -> str:
     return {0: "azi", 1: "mâine"}.get(days, f"{days} zile")
+
+
+def _trim(text, limit: int) -> str:
+    text = str(text or "").strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _esc(text) -> str:
@@ -97,11 +108,31 @@ table.meta td { vertical-align: top; padding: 0 8pt 0 0; }
 table.meta .k { font-size: 6.5pt; text-transform: uppercase; letter-spacing: 0.4pt;
                 color: #a8a29e; display: block; }
 table.meta .v { font-size: 8.5pt; }
+table.meta td:last-child .v { white-space: nowrap; }
 .hot { color: #b91c1c; font-weight: bold; }
 .link { font-family: "DejaVu Sans Mono", monospace; font-size: 7pt; color: #1d4ed8;
         word-break: break-all; }
 .foot { margin-top: 7pt; padding-top: 5pt; border-top: 0.6pt solid #e7e5e4;
         font-size: 7pt; color: #a8a29e; text-align: center; }
+.section { font-size: 7pt; letter-spacing: 1.2pt; text-transform: uppercase; color: #8a8177;
+           margin: 0 0 5pt; }
+table.sum { width: 100%; border-collapse: collapse; font-size: 7.5pt; }
+table.sum th { text-align: left; font-size: 6.3pt; text-transform: uppercase; letter-spacing: 0.5pt;
+               color: #8a8177; border-bottom: 0.9pt solid #d6cdc2; padding: 3pt 4pt; }
+table.sum td { padding: 3.5pt 4pt; border-bottom: 0.5pt solid #f0ece7; vertical-align: top; }
+table.sum tr:nth-child(even) td { background: #fdfaf6; }
+table.sum .num { color: #a8a29e; }
+table.sum .val { text-align: right; white-space: nowrap; }
+table.sum .term { white-space: nowrap; }
+.det { page-break-before: always; }
+.legend { margin-top: 12pt; background: #faf7f2; border: 0.6pt solid #ece1d1; border-radius: 4pt;
+          padding: 7pt 9pt; font-size: 7.2pt; color: #57534e; line-height: 1.4; }
+.legend b { color: #1c1917; }
+.chips { margin: 1pt 0 3pt; }
+.chip { display: inline-block; font-size: 6.2pt; background: #f6ece2; color: #8a3d12;
+        border-radius: 2pt; padding: 0.6pt 3pt; margin-right: 2pt; }
+.obs { margin-top: 5pt; font-size: 6.5pt; color: #b3aca4; }
+.obs .dots { display: block; border-bottom: 0.6pt dotted #d6d3d1; height: 9pt; }
 """
 
 
@@ -112,25 +143,39 @@ def build_pdf(items: list[dict], generated_at: datetime | None = None) -> bytes:
                    if _days_left(i.get("deadline", "")) is not None), default=None)
     sources = sorted({i.get("source", "") for i in items})
 
-    cards = []
-    for it in items:
+    cards, rows = [], []
+    for n, it in enumerate(items, 1):
         src = it.get("source", "")
         color = SOURCE_COLOR.get(src, DEFAULT_COLOR)
         days = _days_left(it.get("deadline", ""))
         if days is None:
             termen = _esc(it.get("deadline") or "—")
         elif days < 0:
-            termen = f'<span class="hot">{_date(it["deadline"])} · expirat</span>'
+            termen = f'<span class="hot">expirat · {_date_short(it["deadline"])}</span>'
         elif days <= 3:
-            termen = f'<span class="hot">{_date(it["deadline"])} · {_days_text(days)}</span>'
+            termen = f'<span class="hot">{_days_text(days)} · {_date_short(it["deadline"])}</span>'
         else:
-            termen = f'{_date(it["deadline"])} · {_days_text(days)}'
+            termen = f'{_days_text(days)} · {_date_short(it["deadline"])}'
+        short = _date_short(it.get("deadline")) or "—"
+        if days is not None and days >= 0:
+            short = f"{_days_text(days)} · {short}"
+        rows.append(f"""
+      <tr>
+        <td class="num">{n}</td>
+        <td><span class="badge" style="background:{color}">{_esc(src)}</span>{_esc(it.get("notice_no") or "")}</td>
+        <td>{_esc(_trim(it.get("title"), 78))}</td>
+        <td>{_esc(_trim(it.get("authority"), 42))}</td>
+        <td class="val">{_ron(it.get("value"))}</td>
+        <td class="term">{'<span class="hot">' if days is not None and days <= 3 else ''}{short}{'</span>' if days is not None and days <= 3 else ''}</td>
+      </tr>""")
+        chips = "".join(f'<span class="chip">{_esc(k)}</span>' for k in (it.get("matches") or []))
         cards.append(f"""
     <div class="card" style="border-left-color:{color}">
       <div class="head"><span class="badge" style="background:{color}">{_esc(src)}</span>
         {_esc(it.get("notice_no") or it.get("id"))}</div>
       <h2>{_esc(it.get("title"))}</h2>
       <div class="auth">{_esc(it.get("authority")) or "—"}</div>
+      {f'<div class="chips">Potrivit pe: {chips}</div>' if chips else ""}
       <table class="meta"><tr>
         <td style="width:26%"><span class="k">Valoare</span><span class="v">{_ron(it.get("value"))}</span></td>
         <td style="width:18%"><span class="k">CPV</span><span class="v">{_esc((it.get("cpv") or "")[:8]) or "—"}</span></td>
@@ -139,6 +184,7 @@ def build_pdf(items: list[dict], generated_at: datetime | None = None) -> bytes:
         <td style="width:18%"><span class="k">Sursă</span><span class="v">{_esc(SOURCE_LABEL.get(src, src))}</span></td>
       </tr></table>
       <span class="link">{_esc(it.get("url"))}</span>
+      <div class="obs">Observații<span class="dots"></span></div>
     </div>""")
 
     stat_soonest = "—" if soonest is None else (_days_text(soonest) if soonest >= 0 else "expirat")
@@ -155,7 +201,21 @@ def build_pdf(items: list[dict], generated_at: datetime | None = None) -> bytes:
     <td><span class="v">{", ".join(sources) or "—"}</span><span class="k">surse</span></td>
     <td><span class="v">{stat_soonest}</span><span class="k">cel mai apropiat termen</span></td>
   </tr></table>
-  {"".join(cards)}
+  <div class="section">Lista anunțurilor</div>
+  <table class="sum">
+    <thead><tr><th>#</th><th>Anunț</th><th>Obiect</th><th>Autoritate</th><th>Valoare</th><th>Termen</th></tr></thead>
+    <tbody>{"".join(rows)}</tbody>
+  </table>
+  <div class="legend">
+    <b>Cum citim lista</b> — albastru: achiziție directă · violet: anunț de intenție · verde: licitație.
+    Termenul scris cu roșu are 3 zile sau mai puțin. Pe pagina următoare, fiecare anunț are linkul
+    către SEAP, valoarea estimată și un rând de observații pentru ședință. Termenele se verifică
+    pe SEAP înainte de depunere.
+  </div>
+  <div class="det">
+    <div class="section">Detalii</div>
+    {"".join(cards)}
+  </div>
   <div class="foot">Document generat automat din radarul de licitații. Verifică termenul și caietul
     de sarcini pe SEAP înainte de a depune oferta.</div>
 </body></html>"""

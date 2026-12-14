@@ -197,6 +197,7 @@ def radar_search(cpv: str = "", q: str = "", keywords: str = "", min_value: floa
 
 class ExportRequest(BaseModel):
     ids: list[str] = Field(min_length=1, max_length=200)
+    keywords: list[str] = []
 
 
 @app.post("/api/radar/export.pdf")
@@ -205,6 +206,7 @@ def radar_export(body: ExportRequest):
     items = radar.get_by_ids(body.ids)
     if not items:
         raise HTTPException(404, "niciun anunț găsit pentru selecția trimisă")
+    items = radar.score_items(items, body.keywords)
     pdf = build_pdf(items)
     name = f"printquote-radar-{datetime.now():%Y-%m-%d}.pdf"
     return Response(
