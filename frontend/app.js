@@ -170,17 +170,43 @@ function prefillQuote(cpv, title, authority) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function selection() {
+  return { set: window.__rSel || (window.__rSel = new Set()) };
+}
+
+function updateSelBar(visibleCount) {
+  const { set } = selection();
+  const n = set.size;
+  const btn = $("rPdf");
+  btn.disabled = n === 0;
+  btn.textContent = n ? `Export PDF (${n})` : "Export PDF";
+  $("rSel").textContent = n
+    ? `${n} ${n === 1 ? "anunț selectat" : "anunțuri selectate"}${visibleCount ? ` din ${visibleCount}` : ""}`
+    : "niciun anunț selectat";
+  const all = $("rAll");
+  if (all && visibleCount) {
+    all.checked = set.size > 0 && set.size === visibleCount;
+    all.indeterminate = set.size > 0 && set.size < visibleCount;
+  }
+}
+
 function renderTenders(data) {
+  const { set } = selection();
   if (!data.items.length) {
     $("rResults").innerHTML = '<div class="empty">Nicio potrivire. Schimbă filtrele sau sincronizează din nou.</div>';
+    updateSelBar(0);
     return;
   }
   $("rResults").innerHTML = `
-    <div class="rhead">${data.count} rezultate (afișate după valoare)</div>
+    <div class="rhead">${data.count} rezultate (afișate după valoare) · bifează anunțurile pe care le vrei în PDF</div>
     <table class="rtable">
-      <thead><tr><th>Anunț</th><th>Obiect</th><th>CPV</th><th>Valoare</th><th>Termen</th><th></th></tr></thead>
+      <thead><tr>
+        <th class="rchk"><input type="checkbox" id="rAll" title="Selectează tot"></th>
+        <th>Anunț</th><th>Obiect</th><th>CPV</th><th>Valoare</th><th>Termen</th><th></th>
+      </tr></thead>
       <tbody>${data.items.map((t) => `
-        <tr class="rrow" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}" data-url="${esc(t.url)}">
+        <tr class="rrow${set.has(t.id) ? " sel" : ""}" data-id="${esc(t.id)}" data-cpv="${esc(t.cpv_prefix)}" data-title="${esc(t.title)}" data-auth="${esc(t.authority)}" data-url="${esc(t.url)}">
+          <td class="rchk"><input type="checkbox" class="rpick" value="${esc(t.id)}" ${set.has(t.id) ? "checked" : ""}></td>
           <td class="rno"><span class="src ${t.source}">${t.source}</span> ${esc(t.notice_no)}</td>
           <td class="rtitle">${esc(t.title)}<div class="rauth">${esc(t.authority)}</div></td>
           <td class="rcpv">${esc((t.cpv || "").slice(0, 8))}</td>
@@ -192,7 +218,8 @@ function renderTenders(data) {
     </table>`;
   const go = (el) => prefillQuote(el.dataset.cpv, el.dataset.title, el.dataset.auth);
   $("rResults").querySelectorAll("tr.rrow").forEach((row) => {
-    row.addEventListener("click", () => {
+    row.addEventListener("click", (ev) => {
+      if (ev.target.closest("input,button,label")) return; // bifarea nu deschide anunțul
       const url = row.dataset.url;
       if (url) window.open(url, "_blank", "noopener");
       else go(row);
@@ -201,6 +228,62 @@ function renderTenders(data) {
   $("rResults").querySelectorAll("button.mini").forEach((b) => {
     b.addEventListener("click", (ev) => { ev.stopPropagation(); go(b.closest("tr")); });
   });
+  $("rResults").querySelectorAll("input.rpick").forEach((cb) => {
+    cb.addEventListener("change", (ev) => {
+      ev.stopPropagation();
+      const id = cb.value;
+      const row = cb.closest("tr");
+      if (cb.checked) set.add(id); else set.delete(id);
+      row.classList.toggle("sel", cb.checked);
+      updateSelBar(data.items.length);
+    });
+  });
+  const all = $("rAll");
+  if (all) {
+    all.addEventListener("change", () => {
+      const on = all.checked;
+      $("rResults").querySelectorAll("input.rpick").forEach((cb) => {
+        cb.checked = on;
+        cb.closest("tr").classList.toggle("sel", on);
+        if (on) set.add(cb.value); else set.delete(cb.value);
+      });
+      updateSelBar(data.items.length);
+    });
+  }
+  updateSelBar(data.items.length);
+}
+
+async function exportPdf() {
+  const { set } = selection();
+  const ids = [...set];
+  if (!ids.length) return;
+  const btn = $("rPdf");
+  btn.disabled = true;
+  btn.textContent = "generez PDF…";
+  try {
+    const res = await fetch("/api/radar/export.pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) throw new Error((await res.text()).slice(0, 200) || res.statusText);
+    const blob = await res.blob();
+    const name = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1]
+      || `radar-seap-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    $("rStatus").textContent = `${ids.length} ${ids.length === 1 ? "anunț" : "anunțuri"} → PDF`;
+  } catch (e) {
+    alert(`Export eșuat: ${e.message}`);
+    $("rStatus").textContent = "export eșuat";
+  } finally {
+    updateSelBar([]);
+  }
 }
 
 async function radarSearch() {
@@ -217,6 +300,10 @@ async function radarSearch() {
   $("rStatus").textContent = "caut…";
   try {
     const data = await api(`/api/radar?${params}`);
+    // selections that fell out of this result set would be invisible — drop them
+    const visible = new Set(data.items.map((t) => t.id));
+    const { set } = selection();
+    [...set].forEach((id) => { if (!visible.has(id)) set.delete(id); });
     renderTenders(data);
     $("rStatus").textContent = `${data.count} potriviri`;
   } catch (e) {
@@ -225,6 +312,7 @@ async function radarSearch() {
 }
 
 $("rSearch").addEventListener("click", radarSearch);
+$("rPdf").addEventListener("click", exportPdf);
 $("rReset").addEventListener("click", () => { applyRadarDefaults(); radarSearch(); });
 $("rSync").addEventListener("click", async () => {
   $("rStatus").textContent = "sincronizez SEAP…";

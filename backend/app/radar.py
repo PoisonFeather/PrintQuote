@@ -181,6 +181,32 @@ def sync_all(days: int = 30) -> dict:
     return out
 
 
+def _decorate(item: dict) -> dict:
+    """Add the verified SEAP detail URL for one tender row."""
+    item = dict(item)
+    uid = str(item["id"]).split(":", 1)[1]
+    if item["source"] == "cn":
+        item["url"] = (f"{BASE}/pub/notices/c-notice/v2/view/{uid}"
+                       f"?noticeNo={item['notice_no']}")
+    elif item["source"] == "da":
+        item["url"] = f"{BASE}/pub/direct-acquisition/view/{uid}"
+    else:
+        item["url"] = f"{BASE}/pub/notices/adv-notices/view/{uid}"
+    return item
+
+
+def get_by_ids(ids: list[str]) -> list[dict]:
+    """Rows for an explicit id list, keeping the caller's order (PDF export)."""
+    if not ids:
+        return []
+    con = connect()
+    marks = ",".join("?" * len(ids))
+    rows = con.execute(f"SELECT * FROM tenders WHERE id IN ({marks})", ids).fetchall()
+    con.close()
+    by_id = {r["id"]: _decorate(dict(r)) for r in rows}
+    return [by_id[i] for i in ids if i in by_id]
+
+
 def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None = None,
            min_value: float = 0.0, max_value: float = 0.0, deadline_days: int | None = None,
            sources: list[str] | None = None, open_only: bool = True,
@@ -216,19 +242,7 @@ def search(cpv: list[str] | None = None, q: str = "", keywords: list[str] | None
     con = connect()
     rows = con.execute(sql, args).fetchall()
     con.close()
-    out = []
-    for row in rows:
-        item = dict(row)
-        uid = str(item["id"]).split(":", 1)[1]
-        if item["source"] == "cn":
-            item["url"] = (f"{BASE}/pub/notices/c-notice/v2/view/{uid}"
-                           f"?noticeNo={item['notice_no']}")
-        elif item["source"] == "da":
-            item["url"] = f"{BASE}/pub/direct-acquisition/view/{uid}"
-        else:
-            item["url"] = f"{BASE}/pub/notices/adv-notices/view/{uid}"
-        out.append(item)
-    return out
+    return [_decorate(dict(row)) for row in rows]
 
 
 def purge_stale() -> int:

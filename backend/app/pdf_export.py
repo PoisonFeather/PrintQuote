@@ -1,0 +1,162 @@
+"""PDF export for the SEAP radar: a printable shortlist of selected notices.
+
+WeasyPrint renders one HTML template, so the design lives in CSS instead of manual
+coordinate maths. Fonts come from the image (fonts-dejavu-core) — the default Helvetica
+has no ș/ț, which turns Romanian titles into boxes.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from weasyprint import HTML
+
+SOURCE_LABEL = {"da": "achiziție directă", "adv": "intenție", "cn": "licitație"}
+SOURCE_COLOR = {"da": "#1d4ed8", "adv": "#7c3aed", "cn": "#047857"}
+DEFAULT_COLOR = "#57534e"
+
+
+def _ron(value) -> str:
+    try:
+        v = float(value or 0)
+    except (TypeError, ValueError):
+        return "—"
+    if v <= 0:
+        return "—"
+    return f"{v:,.2f}".replace(",", "\u00a0").replace(".", ",").replace("\u00a0", ".") + " RON"
+
+
+def _days_left(deadline: str) -> int | None:
+    if not deadline:
+        return None
+    try:
+        return (date.fromisoformat(deadline[:10]) - date.today()).days
+    except ValueError:
+        return None
+
+
+def _date(value) -> str:
+    """ISO date (2026-12-14) -> Romanian (14.12.2026)."""
+    text = str(value or "")
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return f"{text[8:10]}.{text[5:7]}.{text[:4]}"
+    return text
+
+
+def _ron_compact(value) -> str:
+    """Totals in the header: milioane keeps the stat box on one line."""
+    v = float(value or 0)
+    if v >= 1_000_000:
+        s = f"{v / 1_000_000:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"{s} mil. RON"
+    return _ron(v)
+
+
+def _days_text(days: int) -> str:
+    return {0: "azi", 1: "mâine"}.get(days, f"{days} zile")
+
+
+def _esc(text) -> str:
+    return (str(text or "")
+            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;"))
+
+
+CSS = """
+@page {
+  size: A4;
+  margin: 15mm 13mm 17mm 13mm;
+  @bottom-left { content: "PrintQuote · radar SEAP"; font-family: "DejaVu Sans", sans-serif;
+                 font-size: 7.5pt; color: #a8a29e; }
+  @bottom-right { content: "pag. " counter(page) " / " counter(pages);
+                  font-family: "DejaVu Sans", sans-serif; font-size: 7.5pt; color: #a8a29e; }
+}
+* { box-sizing: border-box; }
+body { font-family: "DejaVu Sans", sans-serif; color: #1c1917; font-size: 9pt; line-height: 1.35; }
+.top { border-bottom: 2.5pt solid #b45309; padding-bottom: 6pt; margin-bottom: 11pt; }
+.brand { font-size: 8pt; letter-spacing: 2pt; color: #b45309; font-weight: bold;
+         text-transform: uppercase; }
+h1 { font-size: 17pt; margin: 3pt 0 2pt; font-weight: bold; letter-spacing: -0.3pt; }
+.generated { font-size: 7.5pt; color: #78716c; }
+table.stats { width: 100%; border-collapse: separate; border-spacing: 5pt 0; margin: 0 -5pt 11pt; }
+table.stats td { width: 25%; background: #faf7f2; border: 0.6pt solid #ece1d1;
+                 border-radius: 4pt; padding: 5pt 7pt; vertical-align: top; }
+table.stats .v { font-size: 11.5pt; font-weight: bold; color: #1c1917; display: block;
+                 white-space: nowrap; }
+table.stats .k { font-size: 6.5pt; text-transform: uppercase; letter-spacing: 0.6pt;
+                 color: #8a8177; display: block; margin-top: 1pt; }
+.card { border: 0.6pt solid #e7e5e4; border-left: 3.5pt solid #57534e; border-radius: 3pt;
+        padding: 6pt 9pt 6pt 8pt; margin-bottom: 5pt; break-inside: avoid; }
+.head { font-size: 6.5pt; letter-spacing: 0.7pt; text-transform: uppercase; color: #78716c;
+        margin-bottom: 2pt; }
+.badge { display: inline-block; color: #ffffff; padding: 1pt 4pt; border-radius: 2pt;
+         font-size: 6.5pt; font-weight: bold; letter-spacing: 0.5pt; margin-right: 4pt; }
+h2 { font-size: 10pt; margin: 1pt 0 2pt; line-height: 1.25; }
+.auth { font-size: 8pt; color: #57534e; margin-bottom: 5pt; }
+table.meta { width: 100%; border-collapse: collapse; margin-bottom: 3pt; }
+table.meta td { vertical-align: top; padding: 0 8pt 0 0; }
+table.meta .k { font-size: 6.5pt; text-transform: uppercase; letter-spacing: 0.4pt;
+                color: #a8a29e; display: block; }
+table.meta .v { font-size: 8.5pt; }
+.hot { color: #b91c1c; font-weight: bold; }
+.link { font-family: "DejaVu Sans Mono", monospace; font-size: 7pt; color: #1d4ed8;
+        word-break: break-all; }
+.foot { margin-top: 7pt; padding-top: 5pt; border-top: 0.6pt solid #e7e5e4;
+        font-size: 7pt; color: #a8a29e; text-align: center; }
+"""
+
+
+def build_pdf(items: list[dict], generated_at: datetime | None = None) -> bytes:
+    now = generated_at or datetime.now()
+    total_value = sum(float(i.get("value") or 0) for i in items)
+    soonest = min((_days_left(i.get("deadline", "")) for i in items
+                   if _days_left(i.get("deadline", "")) is not None), default=None)
+    sources = sorted({i.get("source", "") for i in items})
+
+    cards = []
+    for it in items:
+        src = it.get("source", "")
+        color = SOURCE_COLOR.get(src, DEFAULT_COLOR)
+        days = _days_left(it.get("deadline", ""))
+        if days is None:
+            termen = _esc(it.get("deadline") or "—")
+        elif days < 0:
+            termen = f'<span class="hot">{_date(it["deadline"])} · expirat</span>'
+        elif days <= 3:
+            termen = f'<span class="hot">{_date(it["deadline"])} · {_days_text(days)}</span>'
+        else:
+            termen = f'{_date(it["deadline"])} · {_days_text(days)}'
+        cards.append(f"""
+    <div class="card" style="border-left-color:{color}">
+      <div class="head"><span class="badge" style="background:{color}">{_esc(src)}</span>
+        {_esc(it.get("notice_no") or it.get("id"))}</div>
+      <h2>{_esc(it.get("title"))}</h2>
+      <div class="auth">{_esc(it.get("authority")) or "—"}</div>
+      <table class="meta"><tr>
+        <td style="width:26%"><span class="k">Valoare</span><span class="v">{_ron(it.get("value"))}</span></td>
+        <td style="width:18%"><span class="k">CPV</span><span class="v">{_esc((it.get("cpv") or "")[:8]) or "—"}</span></td>
+        <td style="width:18%"><span class="k">Publicat</span><span class="v">{_date(it.get("published")) or "—"}</span></td>
+        <td style="width:20%"><span class="k">Termen</span><span class="v">{termen}</span></td>
+        <td style="width:18%"><span class="k">Sursă</span><span class="v">{_esc(SOURCE_LABEL.get(src, src))}</span></td>
+      </tr></table>
+      <span class="link">{_esc(it.get("url"))}</span>
+    </div>""")
+
+    stat_soonest = "—" if soonest is None else (_days_text(soonest) if soonest >= 0 else "expirat")
+    html = f"""<!doctype html><html lang="ro"><head><meta charset="utf-8"><style>{CSS}</style></head>
+<body>
+  <div class="top">
+    <div class="brand">PrintQuote</div>
+    <h1>Oportunități SEAP</h1>
+    <div class="generated">Listă scurtă generată {now:%d.%m.%Y} la {now:%H:%M} · PrintQuote</div>
+  </div>
+  <table class="stats"><tr>
+    <td><span class="v">{len(items)}</span><span class="k">anunțuri selectate</span></td>
+    <td><span class="v">{_ron_compact(total_value)}</span><span class="k">valoare cumulată</span></td>
+    <td><span class="v">{", ".join(sources) or "—"}</span><span class="k">surse</span></td>
+    <td><span class="v">{stat_soonest}</span><span class="k">cel mai apropiat termen</span></td>
+  </tr></table>
+  {"".join(cards)}
+  <div class="foot">Document generat automat din radarul de licitații. Verifică termenul și caietul
+    de sarcini pe SEAP înainte de a depune oferta.</div>
+</body></html>"""
+    return HTML(string=html).write_pdf()

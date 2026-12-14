@@ -10,12 +10,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import radar
 from .db import connect
+from .pdf_export import build_pdf
 from .pricing import Product, compute
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -192,6 +193,25 @@ def radar_search(cpv: str = "", q: str = "", keywords: str = "", min_value: floa
                         deadline_days=deadline_days or None, sources=src or None,
                         open_only=open_only, limit=limit)
     return {"count": len(rows), "items": rows}
+
+
+class ExportRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/radar/export.pdf")
+def radar_export(body: ExportRequest):
+    """Render the selected notices as a printable A4 PDF."""
+    items = radar.get_by_ids(body.ids)
+    if not items:
+        raise HTTPException(404, "niciun anunț găsit pentru selecția trimisă")
+    pdf = build_pdf(items)
+    name = f"printquote-radar-{datetime.now():%Y-%m-%d}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 app.mount("/", StaticFiles(directory=str(ROOT / "frontend"), html=True), name="static")
