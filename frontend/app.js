@@ -139,7 +139,7 @@ $("print").addEventListener("click", () => {
 
 /* ---------- radar ---------- */
 // Ce poate produce firma: textile (18/19), tipărituri (22), servicii de tipar (79).
-const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,imprimare,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaj,pungă,agendă,calendar,ștampilă,litere volumetrice,casetă luminoasă,totem,panou,placare,gravare,plexiglas,alucobond,forex,dibond,decupaj,printare 3d,machetă,trofeu,ecuson,lanyard,pix,cană",  q: "", min: "0", max: "0", deadline: "0", source: "da,adv",
+const RADAR_DEFAULTS = { open: "1", cpv: "", kw: "tricou,îmbrăcăminte,uniformă,hanorac,bluză,șapcă,tipar,tipărire,imprimare,broșură,flyer,pliant,cataloage,manuale școlare,afiș,banner,mesh,autocolant,roll-up,etichetă,serigrafie,personalizat,ambalaje personalizate,cutii personalizate,pungă,agendă,calendare,calendar perete,calendar birou,ștampilă,litere volumetrice,casetă luminoasă,totem,panou,placare,gravare,plexiglas,alucobond,forex,dibond,decupaj,printare 3d,machetă,trofeu,ecuson,lanyard,pix,cană",  q: "", min: "0", max: "0", deadline: "0", source: "da,adv",
   ex: "web, website, www, online, social media, facebook, instagram, newsletter, hosting, domeniu, spot publicitar, radio, televiziune, postare" };
 
 function applyRadarDefaults() {
